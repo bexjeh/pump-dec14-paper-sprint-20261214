@@ -8,18 +8,18 @@ import {runBot} from "./vendor/makefun-bot.ts";
 const LAMPORTS = 1_000_000_000;
 const DIP_MIN = 0.30;
 const DIP_MAX = 0.48;
-const BOUNCE_MIN = 0.06;
+const BOUNCE_MIN = 0.08;
 const BOUNCE_MAX = 0.20;
-const REAL_FLOOR_SOL = 13;
+const REAL_FLOOR_SOL = 30;
 const REAL_CEIL_SOL = 78;
 const INITIAL_TARGET_SOL = 1.0;
 const FULL_TARGET_SOL = 2.9;
 const EARNED_ADD_CHUNK_SOL = 0.45;
 const EARNED_GAIN_MIN = 0.02;
-const HARD_STOP = -0.10;
-const TAKE_PROFIT = 0.25;
-const TRAIL_ARM = 0.20;
-const TRAIL_GIVE_BACK = 0.06;
+const HARD_STOP = -0.07;
+const TAKE_PROFIT = 0.50;
+const TRAIL_ARM = 0.35;
+const TRAIL_GIVE_BACK = 0.10;
 const STALL_SLOTS = 200;
 const MAX_HOLD_SLOTS = 4200;
 const PROBE_SOL = 0.02;
@@ -29,7 +29,7 @@ const FLOW_WINDOW_SLOTS = 180;
 const BUY_SLIPPAGE_BPS = 600;
 const SELL_SLIPPAGE_BPS = 1200;
 
-type FlowPrint = {slot: number; signedSol: number};
+type FlowPrint = {slot: number; signedSol: number; buyer: string};
 type CoinMemory = {
   peakPrice: number;
   troughPrice: number;
@@ -129,22 +129,25 @@ function rememberTrade(event: any): void {
     memory.troughSlot = event.slot;
   }
   const sol = Number(event.sol_amount) / LAMPORTS;
-  memory.flow.push({slot: event.slot, signedSol: event.is_buy ? sol : -sol});
+  memory.flow.push({slot: event.slot, signedSol: event.is_buy ? sol : -sol, buyer: event.is_buy ? event.user : ""});
   const cutoff = event.slot - FLOW_WINDOW_SLOTS;
   while (memory.flow.length > 0 && memory.flow[0].slot < cutoff) memory.flow.shift();
 }
 
-function recentFlow(memory: CoinMemory, slot: number): {net: number; buys: number; sells: number} {
+function recentFlow(memory: CoinMemory, slot: number): {net: number; buys: number; sells: number; buyers: number} {
   let net = 0;
   let buys = 0;
   let sells = 0;
+  const buyerSet = new Set<string>();
   for (const print of memory.flow) {
     if (print.slot < slot - FLOW_WINDOW_SLOTS) continue;
     net += print.signedSol;
-    if (print.signedSol > 0) buys += print.signedSol;
-    else sells -= print.signedSol;
+    if (print.signedSol > 0) {
+      buys += print.signedSol;
+      if (print.buyer) buyerSet.add(print.buyer);
+    } else sells -= print.signedSol;
   }
-  return {net, buys, sells};
+  return {net, buys, sells, buyers: buyerSet.size};
 }
 
 function noteFills(batch: any): void {
@@ -259,7 +262,7 @@ function addDecisions(orders: any[], state: any, slot: number): void {
     const price = curvePrice(state, mint);
     if (price <= 0 || meta.referencePrice <= 0) continue;
     if (meta.plannedSol < INITIAL_TARGET_SOL - 0.001) {
-      const stillBouncing = price >= meta.referencePrice * 0.985;
+      const stillBouncing = price >= meta.referencePrice;
       const notChasing = price <= meta.referencePrice * 1.09;
       if (stillBouncing && notChasing && slot - meta.lastBuySlot >= 3) {
         const want = INITIAL_TARGET_SOL - meta.plannedSol;
@@ -291,7 +294,7 @@ function signalScore(state: any, mint: string, slot: number): number | null {
   if (memory.seenTrades < 15) return null;
   const real = realReserveSol(state, mint);
   if (real < REAL_FLOOR_SOL || real > REAL_CEIL_SOL) return null;
-  if (slot - memory.peakSlot > 4000 || slot - memory.troughSlot > 500) return null;
+  if (slot - memory.peakSlot > 1500 || slot - memory.troughSlot > 300) return null;
   if (memory.peakPrice <= 0 || memory.troughPrice <= 0) return null;
   const dip = 1 - memory.troughPrice / memory.peakPrice;
   if (dip < DIP_MIN || dip > DIP_MAX) return null;
@@ -300,7 +303,7 @@ function signalScore(state: any, mint: string, slot: number): number | null {
   if (bounce < BOUNCE_MIN || bounce > BOUNCE_MAX) return null;
   if (price > memory.peakPrice * 0.82) return null;
   const flow = recentFlow(memory, slot);
-  if (flow.net < 0.25 || flow.buys < flow.sells * 1.15) return null;
+  if (flow.net < 0.75 || flow.buys < flow.sells * 1.4 || flow.buyers < 4) return null;
   const dipQuality = 1 - Math.abs(dip - 0.37) / 0.20;
   return flow.net * 2 + dipQuality + Math.min(real, 60) / 60 + bounce * 3;
 }
