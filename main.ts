@@ -10,18 +10,21 @@ const DIP_MIN = 0.30;
 const DIP_MAX = 0.48;
 const BOUNCE_MIN = 0.08;
 const BOUNCE_MAX = 0.20;
-const REAL_FLOOR_SOL = 30;
+// Tail-tuned revision: only deep-liquidity dips qualify, size builds
+// larger under the reserve cap, losers are cut sooner, and winners get
+// a full double before the trailing stop takes over the exit.
+const REAL_FLOOR_SOL = 45;
 const REAL_CEIL_SOL = 78;
-const INITIAL_TARGET_SOL = 1.0;
-const FULL_TARGET_SOL = 2.9;
-const EARNED_ADD_CHUNK_SOL = 0.45;
+const INITIAL_TARGET_SOL = 2.0;
+const FULL_TARGET_SOL = 4.5;
+const EARNED_ADD_CHUNK_SOL = 0.7;
 const EARNED_GAIN_MIN = 0.02;
-const HARD_STOP = -0.07;
-const TAKE_PROFIT = 0.50;
-const TRAIL_ARM = 0.35;
-const TRAIL_GIVE_BACK = 0.10;
-const STALL_SLOTS = 200;
-const MAX_HOLD_SLOTS = 4200;
+const HARD_STOP = -0.05;
+const TAKE_PROFIT = 1.0;
+const TRAIL_ARM = 0.5;
+const TRAIL_GIVE_BACK = 0.15;
+const STALL_SLOTS = 400;
+const MAX_HOLD_SLOTS = 6000;
 const PROBE_SOL = 0.02;
 const PROBE_HOLD_SLOTS = 25;
 const DISTINCT_GOAL = 24;
